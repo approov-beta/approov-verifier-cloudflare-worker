@@ -101,6 +101,11 @@ APPROOV_MESSAGE_SIGNING_MAX_BODY_BYTES = "1048576"
 # ─────────────────────────────────────────────────────────────────────────────
 # ARC configuration is read from APPROOV_BACKEND_CONFIG.
 # Missing ARC encoding secrets disable ARC annotation without blocking the worker.
+# Optional public mappings in KV (see docs/arc-kv-mappings.md):
+# APPROOV_ARC_MAPPINGS_KEY = "arc/catalogue/<sha256>"
+# APPROOV_ARC_MAPPINGS_SHA256 = "<sha256>"
+# Also add the APPROOV_ARC_MAPPINGS_KV namespace binding as a top-level
+# [[kv_namespaces]] table. Remove only arcFlagMappings from the backend secret.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 8. DIAGNOSTICS

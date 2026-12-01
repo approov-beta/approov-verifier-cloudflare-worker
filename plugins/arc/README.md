@@ -11,6 +11,8 @@ the `Approov-Result` payload.
 | [`index.js`](index.js) | Plugin entry: config parsing + per-request evaluation. |
 | [`decode.js`](decode.js) | `arcDecode(arc, secret, customMappings)` — the decoder. |
 | [`arc-flag-mappings.json`](arc-flag-mappings.json) | Default code → label map. |
+| [`catalogue.js`](catalogue.js) | Duplicate detection, catalogue validation, and append-only checks. |
+| [`kv-mappings.js`](kv-mappings.js) | Bounded, cached loading of a pinned public KV snapshot. |
 | [`arc.spec.js`](arc.spec.js) | Unit + integration tests. |
 
 ## What it does
@@ -27,6 +29,11 @@ A decode failure (malformed/invalid ARC) leaves `arcProperties` as `null` — it
 logged but **never** affects the token outcome.
 
 ## Configuration
+
+For larger exports, [store public mappings in KV](../../docs/arc-kv-mappings.md)
+and retain encoding secrets in `APPROOV_BACKEND_CONFIG`. Published catalogue
+meanings are permanent: new releases may only add codes. A KV failure leaves ARC
+annotation unavailable without changing token verification or enforcement.
 
 The ARC encoding secrets and optional flag mappings come from the parsed
 `APPROOV_BACKEND_CONFIG` blob passed to the plugin via `shared.backendConfig`:

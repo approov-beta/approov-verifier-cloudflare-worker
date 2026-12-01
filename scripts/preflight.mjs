@@ -125,6 +125,10 @@ export const validateConfig = (argv, { development = false } = {}) => {
       bindings = { ...bindings, ...secrets }
     }
     Object.assign(bindings, args.vars)
+    for (const namespace of config.kv_namespaces || []) {
+      // Preflight checks binding shape only; remote contents are checked at runtime.
+      bindings[namespace.binding] = { get () {} }
+    }
     for (const dataset of config.analytics_engine_datasets || []) {
       bindings[dataset.binding] = { writeDataPoint () {} }
     }

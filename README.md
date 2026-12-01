@@ -583,6 +583,10 @@ must verify. See [message signing checks](#message-signing-checks) for the full 
 
 ### Secrets (key material)
 
+For larger exports, [store public ARC mappings in KV](docs/arc-kv-mappings.md)
+while retaining all key material in Worker secret bindings. Existing ARC code
+meanings are permanent; catalogue updates may only add codes.
+
 Set with `wrangler secret put APPROOV_BACKEND_CONFIG` (or, locally, in `.dev.vars`). The worker
 loads all Approov JWKS and ARC configuration from this single encrypted value.
 

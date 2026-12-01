@@ -27,6 +27,7 @@
     }
   },
   "scripts": {
+    "arc:catalogue": "node scripts/arc-catalogue.mjs",
     "start": "node scripts/wrangler.mjs dev --port 8787",
     "deploy": "node scripts/wrangler.mjs deploy",
     "generate:plugins": "node scripts/generate-plugins.mjs",

@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -35,6 +37,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Preserve existing ARC codes and meanings
+        run: npm run arc:catalogue -- check-git origin/main
 
       - name: Test dependency audit policy
         run: npm run test:audit

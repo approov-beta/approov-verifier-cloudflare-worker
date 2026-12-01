@@ -17,6 +17,8 @@ approov-config.json
 approov-config.*.json
 approov-backend-config.json
 approov-backend-config.*.json
+approov-secrets.json
+local-config/
 
 # Test / coverage output
 coverage/

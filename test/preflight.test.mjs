@@ -10,6 +10,7 @@ import { configArguments, validateConfig } from '../scripts/preflight.mjs'
 import { makeEnv, makeBackendConfig } from './fixtures.js'
 import './docs-examples.test.mjs'
 import './tooling-cases.mjs'
+import './arc-catalogue-tooling.test.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'approov-preflight-'))
 const main = resolve('src/index.js')
@@ -174,8 +175,13 @@ test('the actual Worker entrypoint refuses invalid bindings during initializatio
     'deploy', '--dry-run', '--config', configPath, '--outdir', output], { encoding: 'utf8' })
   assert.equal(built.status, 0, built.stderr)
   const script = readFileSync(join(output, 'index.js'), 'utf8')
-  for (const [bindings, valid] of [
+  for (const [bindings, valid, kvNamespaces = []] of [
     [makeEnv(), true],
+    [makeEnv({
+      APPROOV_BACKEND_CONFIG: makeBackendConfig({ arcFlagMappings: undefined }),
+      APPROOV_ARC_MAPPINGS_KEY: `arc/catalogue/${'a'.repeat(64)}`,
+      APPROOV_ARC_MAPPINGS_SHA256: 'a'.repeat(64)
+    }), true, ['APPROOV_ARC_MAPPINGS_KV']],
     [makeEnv({ APPROOV_TOKEN_ACTION: 'continue' }), false],
     [makeEnv({ APPROOV_MODE: 'BLOCK' }), false],
     [makeEnv({ APPROOV_BACKEND_CONFIG: 'not-json' }), false],
@@ -186,6 +192,7 @@ test('the actual Worker entrypoint refuses invalid bindings during initializatio
       script,
       compatibilityDate: '2025-12-15',
       compatibilityFlags: ['nodejs_compat'],
+      kvNamespaces,
       bindings
     })
     try {

@@ -17,6 +17,7 @@
  */
 import { logDebug, logError, logWarn } from '../../src/plugin-kit.js'
 import { arcDecode } from './decode.js'
+import { createMappingLoader } from './kv-mappings.js'
 
 /**
  * Resolve every ARC encoding secret exported for a rotation window.
@@ -98,11 +99,17 @@ export default {
   id: 'arc',
   resultKey: 'arcProperties',
 
+  configSchema: {
+    APPROOV_ARC_MAPPINGS_KV: { type: 'kv' },
+    APPROOV_ARC_MAPPINGS_KEY: { type: 'text' },
+    APPROOV_ARC_MAPPINGS_SHA256: { type: 'text' }
+  },
+
   summarize (result) {
     return { status: result === null ? 'UNAVAILABLE' : 'DECODED', properties: result }
   },
 
-  configure (_env, errors, shared = {}) {
+  configure (env, errors, shared = {}) {
     const backendConfig = shared.backendConfig ?? null
 
     const secrets = resolveEncodingSecrets(backendConfig, errors)
@@ -113,8 +120,24 @@ export default {
     }
 
     const flagMappings = parseFlagMappings(backendConfig, errors)
+    const fields = ['APPROOV_ARC_MAPPINGS_KV', 'APPROOV_ARC_MAPPINGS_KEY', 'APPROOV_ARC_MAPPINGS_SHA256']
+    const kvConfigured = fields.some(name => Object.hasOwn(env, name))
+    let loadMappings = null
+    if (kvConfigured) {
+      const digest = env.APPROOV_ARC_MAPPINGS_SHA256
+      const key = env.APPROOV_ARC_MAPPINGS_KEY
+      if (!env.APPROOV_ARC_MAPPINGS_KV || typeof env.APPROOV_ARC_MAPPINGS_KV.get !== 'function' ||
+          typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) ||
+          key !== `arc/catalogue/${digest}`) {
+        errors.push('ARC KV mappings require a KV binding, SHA-256 digest and matching arc/catalogue/<digest> key')
+      }
+      if (backendConfig && Object.hasOwn(backendConfig, 'arcFlagMappings')) {
+        errors.push('ARC mappings cannot be configured in both APPROOV_BACKEND_CONFIG and KV')
+      }
+      loadMappings = createMappingLoader(env.APPROOV_ARC_MAPPINGS_KV, key, digest)
+    }
 
-    return { secrets, flagMappings }
+    return { secrets, flagMappings, loadMappings }
   },
 
   async evaluate ({ ctx, config, tokenVerification }) {
@@ -122,6 +145,10 @@ export default {
     if (!arcRaw || !config || !config.secrets || config.secrets.length === 0) {
       return null
     }
+
+    const flagMappings = config.loadMappings ? await config.loadMappings() : config.flagMappings
+    // An explicitly configured catalogue must never fall back to bundled labels.
+    if (config.loadMappings && !flagMappings) return null
 
     // A decoded payload is only retained after verification with the pass or
     // fail key, so its stable status is the signed ARC security flag.
@@ -132,7 +159,7 @@ export default {
 
     for (const candidate of config.secrets) {
       try {
-        const arcProperties = arcDecode(arcRaw, candidate.secret, config.flagMappings)
+        const arcProperties = arcDecode(arcRaw, candidate.secret, flagMappings)
 
         // ARC has no authentication tag, so a wrong rotation secret can still
         // produce a structurally valid decode. The JWT signature independently

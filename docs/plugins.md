@@ -88,7 +88,9 @@ core internals directly.
 
 The shared validator checks `configSchema` during preflight, initialization, and requests.
 Supported field types are `boolean`, `header`, `text` (non-empty string), `string`,
-`integer` (with `min` and `max`), and `enum` (with a `values` array).
+`integer` (with `min` and `max`), `enum` (with a `values` array), and `kv`
+(a KV namespace binding exposing `get`). Preflight checks namespace shape using
+the selected Wrangler configuration; it does not read remote KV values.
 Use exact lowercase enum values. Booleans accept native values or `"true"`/`"false"`.
 Plugin fields must start with `APPROOV_` and must not replace core or legacy fields.
 If a plugin is absent from the build, its configuration fields are unknown and cause an error.

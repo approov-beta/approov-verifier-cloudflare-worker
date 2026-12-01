@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       miniflare: {
+        kvNamespaces: ['ARC_TEST_KV'],
         bindings: {
           API_DOMAIN: 'upstream.example.com',
           APPROOV_MODE: 'annotate',
@@ -21,7 +22,7 @@ export default defineConfig({
     })
   ],
   test: {
-    exclude: [...configDefaults.exclude, 'test/preflight.test.mjs', 'test/docs-examples.test.mjs', 'test/audit.test.mjs'],
+    exclude: [...configDefaults.exclude, 'test/preflight.test.mjs', 'test/docs-examples.test.mjs', 'test/audit.test.mjs', 'test/arc-catalogue-tooling.test.mjs'],
     coverage: {
       provider: 'istanbul',
       // Cover everything we own: the core worker and every drop-in plugin.

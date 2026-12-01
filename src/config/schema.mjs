@@ -73,6 +73,8 @@ const scalarError = (value, rule) => {
       return typeof value === 'string' ? null : 'must be a string'
     case 'binding':
       return value && typeof value.writeDataPoint === 'function' ? null : 'must be an Analytics Engine binding'
+    case 'kv':
+      return value && typeof value.get === 'function' ? null : 'must be a KV namespace binding'
     default:
       return 'has an unsupported configuration schema'
   }
