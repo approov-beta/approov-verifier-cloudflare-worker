@@ -185,3 +185,26 @@ describe('KV ARC catalogue', () => {
     }
   })
 })
+
+it('uses an explicit account baseline and rejects relabels, removals and unavailable baselines', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const original = canonicalCatalogue({ 0: 'account-pass', 69: 'root-without-xposed' })
+  const originalSha = crypto.createHash('sha256').update(original).digest('hex')
+  const candidate = canonicalCatalogue({ 0: 'account-pass', 69: 'root-without-xposed', 86: 'new-code' })
+  const sha = crypto.createHash('sha256').update(candidate).digest('hex')
+  const namespace = { get: async name => stream(name.endsWith(originalSha) ? original : candidate) }
+  const errors = []
+  const config = arcPlugin.configure({ APPROOV_ARC_MAPPINGS_KV: namespace, APPROOV_ARC_MAPPINGS_KEY: `arc/catalogue/${sha}`, APPROOV_ARC_MAPPINGS_SHA256: sha, APPROOV_ARC_BASELINE_SHA256: originalSha }, errors, { backendConfig: JSON.parse(backend()) })
+  expect(errors).toEqual([])
+  expect((await config.loadMappings())[69]).toBe('root-without-xposed')
+  expect(await createMappingLoader(namespace, key, sha, async () => null)()).toBeNull()
+  for (const value of [canonicalCatalogue({ 0: 'changed', 69: 'root-without-xposed' }), canonicalCatalogue({ 0: 'account-pass' })]) {
+    const changedSha = crypto.createHash('sha256').update(value).digest('hex')
+    expect(await createMappingLoader({ get: async () => stream(value) }, key, changedSha, async () => JSON.parse(original))()).toBeNull()
+  }
+  for (const baseline of [2, 'invalid']) {
+    const errors = []
+    arcPlugin.configure({ ...kvEnv(namespace), APPROOV_ARC_BASELINE_SHA256: baseline }, errors)
+    expect(errors).toContain('ARC baseline requires a SHA-256 digest')
+  }
+})

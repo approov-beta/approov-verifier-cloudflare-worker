@@ -7,7 +7,7 @@ export const MAPPING_RETRY_DELAY_MS = 1000
 
 // One closure per configured context: immutable release data, no request state.
 // Successful loads remain cached; failures retry after a short bounded backoff.
-export const createMappingLoader = (namespace, key, digest) => {
+export const createMappingLoader = (namespace, key, digest, baseline = reviewedCatalogue) => {
   let cached = null
   let pending = null
   let retryAt = 0
@@ -45,7 +45,9 @@ export const createMappingLoader = (namespace, key, digest) => {
       const actual = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex')
       if (actual !== digest) throw new Error('ARC catalogue digest mismatch')
       const mappings = parseCatalogue(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-      assertAdditiveCatalogue(reviewedCatalogue, mappings)
+      const previous = typeof baseline === 'function' ? await baseline() : baseline
+      if (typeof baseline === 'function' && !previous) throw new Error('Baseline unavailable')
+      if (previous) assertAdditiveCatalogue(previous, mappings)
       return mappings
     }
     const timeout = new Promise((_resolve, reject) => {

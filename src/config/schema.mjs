@@ -1,4 +1,5 @@
 // Shared by Wrangler preflight and the Worker. Errors never include values.
+import { PART_NAME } from './partitions.mjs'
 export const LEGACY_CONFIG = Object.freeze({
   APPROOV_REJECT_ON_FAIL: 'APPROOV_MODE, APPROOV_TOKEN_ACTION, APPROOV_TOKEN_BINDING_ACTION and APPROOV_MESSAGE_SIGNING_ACTION',
   APPROOV_ANNOTATE_RESULT: 'APPROOV_MODE',
@@ -33,6 +34,7 @@ const CORE_SCHEMA = Object.freeze({
   APPROOV_ACCOUNT_MESSAGE_SIGNING_SECRET: { type: 'text' },
   APPROOV_ACCOUNT_MESSAGE_SIGNING_KEY_ID: { type: 'text' },
   APPROOV_BACKEND_CONFIG: { type: 'text' },
+  APPROOV_CONFIG_MANIFEST: { type: 'dictionary' },
   APPROOV_MESSAGE_SIGNING_TOLERANCE_SECONDS: { type: 'integer', min: 0, max: Number.MAX_SAFE_INTEGER },
   APPROOV_MESSAGE_SIGNING_MAX_BODY_BYTES: { type: 'integer', min: 0, max: Number.MAX_SAFE_INTEGER },
   APPROOV_BLOCK_RESPONSE_STATUS: { type: 'integer', min: 200, max: 599 },
@@ -75,6 +77,8 @@ const scalarError = (value, rule) => {
       return value && typeof value.writeDataPoint === 'function' ? null : 'must be an Analytics Engine binding'
     case 'kv':
       return value && typeof value.get === 'function' ? null : 'must be a KV namespace binding'
+    case 'dictionary':
+      return typeof value === 'string' || (value && typeof value === 'object' && !Array.isArray(value)) ? null : 'must be JSON text or a JSON dictionary'
     default:
       return 'has an unsupported configuration schema'
   }
@@ -93,6 +97,7 @@ export const validateWorkerConfig = (env, pluginSchemas = []) => {
     }
   }
   for (const name of Object.keys(env)) {
+    if (PART_NAME.test(name)) schema[name] = { type: name.includes('_APIS_') ? 'dictionary' : 'string' }
     if (Object.hasOwn(LEGACY_CONFIG, name)) {
       errors.push(`env.${name} is no longer supported; use ${LEGACY_CONFIG[name]}`)
     } else if (name.startsWith('APPROOV_') && !Object.hasOwn(schema, name)) {

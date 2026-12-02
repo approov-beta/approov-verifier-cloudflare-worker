@@ -1403,3 +1403,9 @@ The claim must contain canonical, padded standard base64 for exactly 16 bytes.
 - [Approov installation](https://ext.approov.io/docs/latest/approov-installation/)
 - [Managing key sets](https://ext.approov.io/docs/latest/approov-usage-documentation/#managing-key-sets)
 - [Token binding](https://ext.approov.io/docs/latest/approov-usage-documentation/#token-binding)
+
+### Partitioned configuration proposal
+
+See the [proposal and worked example](docs/partitioned-config-proposal.md) and
+[v1 specification](docs/partitioned-config-specification.md). This branch contains
+an isolated inspection implementation; production adoption is pending discussion.

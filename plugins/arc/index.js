@@ -102,7 +102,8 @@ export default {
   configSchema: {
     APPROOV_ARC_MAPPINGS_KV: { type: 'kv' },
     APPROOV_ARC_MAPPINGS_KEY: { type: 'text' },
-    APPROOV_ARC_MAPPINGS_SHA256: { type: 'text' }
+    APPROOV_ARC_MAPPINGS_SHA256: { type: 'text' },
+    APPROOV_ARC_BASELINE_SHA256: { type: 'text' }
   },
 
   summarize (result) {
@@ -120,7 +121,7 @@ export default {
     }
 
     const flagMappings = parseFlagMappings(backendConfig, errors)
-    const fields = ['APPROOV_ARC_MAPPINGS_KV', 'APPROOV_ARC_MAPPINGS_KEY', 'APPROOV_ARC_MAPPINGS_SHA256']
+    const fields = ['APPROOV_ARC_MAPPINGS_KV', 'APPROOV_ARC_MAPPINGS_KEY', 'APPROOV_ARC_MAPPINGS_SHA256', 'APPROOV_ARC_BASELINE_SHA256']
     const kvConfigured = fields.some(name => Object.hasOwn(env, name))
     let loadMappings = null
     if (kvConfigured) {
@@ -134,7 +135,15 @@ export default {
       if (backendConfig && Object.hasOwn(backendConfig, 'arcFlagMappings')) {
         errors.push('ARC mappings cannot be configured in both APPROOV_BACKEND_CONFIG and KV')
       }
-      loadMappings = createMappingLoader(env.APPROOV_ARC_MAPPINGS_KV, key, digest)
+      const baselineDigest = env.APPROOV_ARC_BASELINE_SHA256
+      let baseline
+      if (baselineDigest !== undefined) {
+        if (typeof baselineDigest !== 'string' || !/^[a-f0-9]{64}$/.test(baselineDigest)) {
+          errors.push('ARC baseline requires a SHA-256 digest')
+        }
+        baseline = createMappingLoader(env.APPROOV_ARC_MAPPINGS_KV, `arc/catalogue/${baselineDigest}`, baselineDigest, null)
+      }
+      loadMappings = createMappingLoader(env.APPROOV_ARC_MAPPINGS_KV, key, digest, baseline)
     }
 
     return { secrets, flagMappings, loadMappings }

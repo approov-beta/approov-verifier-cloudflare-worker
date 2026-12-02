@@ -11,6 +11,7 @@ import { makeEnv, makeBackendConfig } from './fixtures.js'
 import './docs-examples.test.mjs'
 import './tooling-cases.mjs'
 import './arc-catalogue-tooling.test.mjs'
+import './partition-tooling-cases.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'approov-preflight-'))
 const main = resolve('src/index.js')

@@ -1,29 +1,8 @@
 // Shared by the Worker and local publication tooling. No secrets belong here.
-export const MAX_CATALOGUE_BYTES = 65536
+import { parseUniqueJson } from '../../src/plugin-kit.js'
 
-// JSON.parse silently accepts duplicate properties. Check the original tokens
-// too, including escaped property names, before any publication can lose them.
-export const parseUniqueJson = (text) => {
-  const value = JSON.parse(text)
-  const stack = []
-  const tokens = text.match(/"(?:\\.|[^"\\])*"|[{}[\]:,]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g)
-  for (const token of tokens) {
-    if (token === '{') stack.push({ keys: new Set(), key: true })
-    else if (token === '[') stack.push(null)
-    else if (token === '}' || token === ']') stack.pop()
-    else {
-      const frame = stack[stack.length - 1]
-      if (frame && token === ',') frame.key = true
-      else if (frame && frame.key && token.startsWith('"')) {
-        const key = JSON.parse(token)
-        if (frame.keys.has(key)) throw new Error('Duplicate JSON property')
-        frame.keys.add(key)
-        frame.key = false
-      }
-    }
-  }
-  return value
-}
+export const MAX_CATALOGUE_BYTES = 65536
+export { parseUniqueJson }
 
 export const validateCatalogue = (value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length === 0) {

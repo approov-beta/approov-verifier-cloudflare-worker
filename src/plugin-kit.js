@@ -12,4 +12,5 @@ export { decodeBase64OrBase64Url, timingSafeStringEqual } from './utils/crypto.j
 export { deriveAccountDeviceKey } from './approov/account-key.js'
 export { hasText, parseBoolean, trimOrNull } from './utils/text.js'
 export { errorMessage } from './utils/errors.js'
+export { parseUniqueJson } from './utils/json.mjs'
 export { logDebug, logError, logInfo, logWarn } from './utils/logging.js'

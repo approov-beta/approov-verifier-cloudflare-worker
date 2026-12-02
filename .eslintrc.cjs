@@ -13,6 +13,7 @@ module.exports = {
   ignorePatterns: [
     'coverage/',
     'dist/',
+    'local-config/',
     'node_modules/',
     'src/plugins.generated.js',
     'src/vendor/',

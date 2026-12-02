@@ -6,6 +6,7 @@ import { logDebug, logWarn } from '../utils/logging.js'
 import { parseBoolean, trimOrNull } from '../utils/text.js'
 import { validateWorkerConfig } from './schema.mjs'
 import { parseProtectedPaths } from './protected-paths.js'
+import { readBackendConfig } from './partitions.mjs'
 
 /**
  * Check that a configured upstream domain is a bare hostname.
@@ -193,7 +194,7 @@ export const establishContext = (env, { preflight = false } = {}) => {
   const errors = validateWorkerConfig(env, plugins.filter(p => p && p.configSchema).map(p => p.configSchema))
   const approovDebug = parseBoolean(env.APPROOV_DEBUG, false, errors, 'APPROOV_DEBUG')
 
-  const backendConfigRaw = trimOrNull(env.APPROOV_BACKEND_CONFIG)
+  const backendConfigRaw = readBackendConfig(env, errors, { preflight })
   let backendConfig = null
   if (backendConfigRaw) {
     try {

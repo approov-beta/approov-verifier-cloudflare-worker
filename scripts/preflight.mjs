@@ -133,7 +133,7 @@ export const validateConfig = (argv, { development = false } = {}) => {
       bindings[dataset.binding] = { writeDataPoint () {} }
     }
     const exportPath = resolve(dirname(config.configPath || 'wrangler.toml'), 'approov-config.json')
-    if (!Object.hasOwn(bindings, 'APPROOV_BACKEND_CONFIG') && existsSync(exportPath)) {
+    if (!Object.hasOwn(bindings, 'APPROOV_BACKEND_CONFIG') && !Object.hasOwn(bindings, 'APPROOV_CONFIG_MANIFEST') && existsSync(exportPath)) {
       bindings.APPROOV_BACKEND_CONFIG = readFileSync(exportPath, 'utf8')
     }
     const context = establishContext(bindings, { preflight: !development })
