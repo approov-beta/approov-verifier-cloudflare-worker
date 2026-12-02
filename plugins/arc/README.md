@@ -33,10 +33,13 @@ The ARC encoding secrets and optional flag mappings come from the parsed
 
 | Backend config field | Required | Meaning |
 |----------------------|----------|---------|
-| `currentArcEncodingSecret` | Recommended | Active secret used for newly issued tokens. |
-| `pendingArcEncodingSecret` | Optional | Staged secret accepted before it is promoted. |
-| `previousArcEncodingSecrets` | Optional | Archived `{secret, timestamp}` entries used for tokens from earlier rotations. |
+| `arcEncodingSecret` or `currentArcEncodingSecret` | Recommended | Active secret used for newly issued tokens. |
+| `pendingARCEncodingSecret` or `pendingArcEncodingSecret` | Optional | Staged secret accepted before it is promoted. |
+| `previousARCEncodingSecrets` or `previousArcEncodingSecrets` | Optional | Archived entries used for tokens from earlier rotations: `{ARCEncodingSecret, Timestamp}` or `{secret, timestamp}`. |
 | `arcFlagMappings` | Optional | JSON map of `code → label`, e.g. `{"1":"debug","2":"scan-fail"}`. Overrides the built-in map. |
+
+The first name in each row is what `approov secret -getBackendConfig` writes today. Both
+spellings are read, so an export works without editing.
 
 Candidates are tried in current, pending, then previous order, with duplicate values removed.
 A structurally valid decode is not treated as proof that a candidate secret matched. Each decode

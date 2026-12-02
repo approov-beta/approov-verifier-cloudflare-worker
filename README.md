@@ -174,12 +174,12 @@ The file holds key material. The repository ignores it so it cannot be committed
 
 ```json
 {
-  "currentArcEncodingSecret": "ObfuscatedCurrentSecret",
-  "pendingArcEncodingSecret": "ObfuscatedPendingSecret",
-  "previousArcEncodingSecrets": [
+  "arcEncodingSecret": "ObfuscatedCurrentSecret",
+  "pendingARCEncodingSecret": "ObfuscatedPendingSecret",
+  "previousARCEncodingSecrets": [
     {
-      "secret": "ObfuscatedPreviousSecret",
-      "timestamp": "2026-04-08T12:19:30+01:00"
+      "ARCEncodingSecret": "ObfuscatedPreviousSecret",
+      "Timestamp": 1775647170
     }
   ],
   "defaultPassJWKS": {
@@ -962,10 +962,11 @@ multiple API keysets are accepted by the deployment.
 
 ### Rotating ARC encoding secrets
 
-The latest CLI backend export contains the active ARC secret in
-`currentArcEncodingSecret`, an optional staged secret in `pendingArcEncodingSecret`, and
-archived secrets in `previousArcEncodingSecrets`. Deploy the freshly exported configuration
-before promoting a pending secret.
+The CLI backend export contains the active ARC secret in `arcEncodingSecret`, an optional
+staged secret in `pendingARCEncodingSecret`, and archived secrets in
+`previousARCEncodingSecrets`. The Worker also reads the spellings `currentArcEncodingSecret`,
+`pendingArcEncodingSecret` and `previousArcEncodingSecrets`. Deploy the freshly exported
+configuration before promoting a pending secret.
 
 For every trusted PASS or FAIL token ARC, the worker tries the exported secrets in this order:
 

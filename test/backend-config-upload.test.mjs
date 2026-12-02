@@ -123,10 +123,9 @@ test('a large export with RSA-4096 keys deploys and verifies tokens', { timeout:
     apis[`api-${i}.example.com`] = { kid: kids[i % 10], isPassKeyPresent: true, isFailKeyPresent: true, comment: 'API uses key ID present in both pass and fail key sets' }
   }
   const config = {
-    arcEncodingSecret: 'legacy-name-kept-as-exported',
-    currentArcEncodingSecret: 'unit-test-arc-secret',
-    pendingArcEncodingSecret: 'pending-arc-secret',
-    previousArcEncodingSecrets: Array.from({ length: 10 }, (_, i) => ({ secret: `previous-arc-secret-${i}`, timestamp: '2026-04-08T12:19:30+01:00' })),
+    arcEncodingSecret: 'unit-test-arc-secret',
+    pendingARCEncodingSecret: 'pending-arc-secret',
+    previousARCEncodingSecrets: Array.from({ length: 10 }, (_, i) => ({ ARCEncodingSecret: `previous-arc-secret-${i}`, Timestamp: 1767225600 + i })),
     defaultPassJWKS: { keys: [BACKEND_CONFIG.defaultPassJWKS.keys[0], { alg: 'A256GCMKW', k: 'c'.repeat(43), kid: '_A256GCMKW', kty: 'oct', use: 'enc' }] },
     passJWKS: { keys: kids.map(kid => jwkOf(pass.publicKey, kid)) },
     failJWKS: { keys: kids.map(kid => jwkOf(fail.publicKey, kid)) },
@@ -137,6 +136,7 @@ test('a large export with RSA-4096 keys deploys and verifies tokens', { timeout:
   writeFileSync(exportPath, pretty(config))
   const { context, upload } = inspectConfig(['deploy', '--config', configPath])
   assert.equal(context.isValid, true)
+  assert.equal(context.pluginConfig.arc.secrets.length, 12, 'the ARC secrets of a backend-named export are read')
   assert.ok(upload.bytes > 20000, `expected a realistic worst case, got ${upload.bytes} bytes`)
   assert.equal(upload.parts, Math.ceil(upload.bytes / PART_BYTES))
   assert.ok(upload.parts <= 8)

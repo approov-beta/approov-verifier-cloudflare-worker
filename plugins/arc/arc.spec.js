@@ -145,7 +145,97 @@ describe('ARC plugin', () => {
       ])
     })
 
+    it('loads the ARC secrets under the names the backend export uses', () => {
+      const errors = []
+      const config = arcPlugin.configure({}, errors, {
+        backendConfig: {
+          arcEncodingSecret: 'current-secret',
+          pendingARCEncodingSecret: 'pending-secret',
+          previousARCEncodingSecrets: [
+            { ARCEncodingSecret: 'previous-secret', Timestamp: 1767225600 },
+            { ARCEncodingSecret: 'previous-with-text-time', Timestamp: '2026-03-10T16:29:41Z' },
+            { ARCEncodingSecret: 'previous-without-time' },
+            { Timestamp: 1767225600 },
+            { ARCEncodingSecret: '', Timestamp: 1767225600 },
+            { ARCEncodingSecret: 'current-secret', Timestamp: 1767225600 }
+          ]
+        }
+      })
+
+      expect(errors).toEqual([])
+      expect(config.secrets).toEqual([
+        { secret: 'current-secret', source: 'arcEncodingSecret', timestamp: null },
+        { secret: 'pending-secret', source: 'pendingARCEncodingSecret', timestamp: null },
+        { secret: 'previous-secret', source: 'previousARCEncodingSecrets[0]', timestamp: '2026-01-01T00:00:00.000Z' },
+        { secret: 'previous-with-text-time', source: 'previousARCEncodingSecrets[1]', timestamp: '2026-03-10T16:29:41Z' },
+        { secret: 'previous-without-time', source: 'previousARCEncodingSecrets[2]', timestamp: null }
+      ])
+    })
+
+    it('reads both spellings together, the documented one first, without duplicates', () => {
+      const errors = []
+      const config = arcPlugin.configure({}, errors, {
+        backendConfig: {
+          currentArcEncodingSecret: 'documented-current',
+          arcEncodingSecret: 'backend-current',
+          pendingArcEncodingSecret: 'backend-current',
+          pendingARCEncodingSecret: 'backend-pending',
+          previousArcEncodingSecrets: [{ secret: 'old-a' }],
+          previousARCEncodingSecrets: [{ ARCEncodingSecret: 'old-a' }, { ARCEncodingSecret: 'old-b' }]
+        }
+      })
+
+      expect(errors).toEqual([])
+      expect(config.secrets.map(candidate => [candidate.secret, candidate.source])).toEqual([
+        ['documented-current', 'currentArcEncodingSecret'],
+        ['backend-current', 'arcEncodingSecret'],
+        ['backend-pending', 'pendingARCEncodingSecret'],
+        ['old-a', 'previousArcEncodingSecrets[0]'],
+        ['old-b', 'previousARCEncodingSecrets[1]']
+      ])
+    })
+
     it.each([
+      {
+        name: 'non-string backend current secret',
+        backendConfig: { arcEncodingSecret: 123 },
+        error: 'invalid arcEncodingSecret: ARC encoding secret must be a string'
+      },
+      {
+        name: 'non-string backend pending secret',
+        backendConfig: { pendingARCEncodingSecret: {} },
+        error: 'invalid pendingARCEncodingSecret: ARC encoding secret must be a string'
+      },
+      {
+        name: 'non-array backend previous secrets',
+        backendConfig: { previousARCEncodingSecrets: {} },
+        error: 'invalid previousARCEncodingSecrets: expected an array'
+      },
+      {
+        name: 'non-object backend previous entry',
+        backendConfig: { previousARCEncodingSecrets: ['text'] },
+        error: 'invalid previousARCEncodingSecrets[0]: expected an object'
+      },
+      {
+        name: 'non-string backend previous secret',
+        backendConfig: { previousARCEncodingSecrets: [{ ARCEncodingSecret: 'ok' }, { ARCEncodingSecret: 123 }] },
+        error: 'invalid previousARCEncodingSecrets[1].ARCEncodingSecret: expected a non-empty string'
+      },
+      {
+        name: 'backend previous time that is neither a number nor a string',
+        backendConfig: { previousARCEncodingSecrets: [{ ARCEncodingSecret: 'old', Timestamp: true }] },
+        error: 'invalid previousARCEncodingSecrets[0].Timestamp: expected a number or a string'
+      },
+      {
+        name: 'null backend previous time',
+        backendConfig: { previousARCEncodingSecrets: [{ ARCEncodingSecret: 'old', Timestamp: null }] },
+        error: 'invalid previousARCEncodingSecrets[0].Timestamp: expected a number or a string'
+      },
+      {
+        name: 'numeric time in a documented previous entry',
+        backendConfig: { previousArcEncodingSecrets: [{ secret: 'old', timestamp: 1767225600 }] },
+        error: 'invalid previousArcEncodingSecrets[0].timestamp: expected a string'
+      },
       {
         name: 'non-string current secret',
         backendConfig: { currentArcEncodingSecret: 123 },
@@ -250,6 +340,31 @@ describe('ARC plugin', () => {
           currentArcEncodingSecret: 'current-arc-secret',
           previousArcEncodingSecrets: [
             { secret: 'previous-arc-secret', timestamp: '2026-04-08T12:19:30+01:00' }
+          ]
+        }
+      },
+      {
+        name: 'current, under the backend name',
+        secret: 'backend-current-arc-secret',
+        config: { currentArcEncodingSecret: undefined, arcEncodingSecret: 'backend-current-arc-secret' }
+      },
+      {
+        name: 'pending, under the backend name',
+        secret: 'backend-pending-arc-secret',
+        config: {
+          currentArcEncodingSecret: undefined,
+          arcEncodingSecret: 'backend-current-arc-secret',
+          pendingARCEncodingSecret: 'backend-pending-arc-secret'
+        }
+      },
+      {
+        name: 'previous, under the backend name',
+        secret: 'backend-previous-arc-secret',
+        config: {
+          currentArcEncodingSecret: undefined,
+          arcEncodingSecret: 'backend-current-arc-secret',
+          previousARCEncodingSecrets: [
+            { ARCEncodingSecret: 'backend-previous-arc-secret', Timestamp: 1767225600 }
           ]
         }
       }

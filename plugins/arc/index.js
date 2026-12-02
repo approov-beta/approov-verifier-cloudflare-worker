@@ -18,6 +18,24 @@
 import { logDebug, logError, logWarn } from '../../src/plugin-kit.js'
 import { arcDecode } from './decode.js'
 
+// The backend export names its ARC secrets differently from the documented
+// export. Both spellings are read, the documented one first.
+//
+//   documented: currentArcEncodingSecret, pendingArcEncodingSecret,
+//               previousArcEncodingSecrets: [{ secret, timestamp }]
+//   backend:    arcEncodingSecret, pendingARCEncodingSecret,
+//               previousARCEncodingSecrets: [{ ARCEncodingSecret, Timestamp }]
+//
+// The backend names are what `approov secret -getBackendConfig` writes today
+// (checked against a real export on 2026-12-02). Its Timestamp is a number of
+// Unix seconds, and an entry with an empty secret arrives without that field.
+const CURRENT_FIELDS = Object.freeze(['currentArcEncodingSecret', 'arcEncodingSecret'])
+const PENDING_FIELDS = Object.freeze(['pendingArcEncodingSecret', 'pendingARCEncodingSecret'])
+const PREVIOUS_FIELDS = Object.freeze([
+  Object.freeze({ list: 'previousArcEncodingSecrets', secret: 'secret', timestamp: 'timestamp', backend: false }),
+  Object.freeze({ list: 'previousARCEncodingSecrets', secret: 'ARCEncodingSecret', timestamp: 'Timestamp', backend: true })
+])
+
 /**
  * Resolve every ARC encoding secret exported for a rotation window.
  *
@@ -40,33 +58,36 @@ const resolveEncodingSecrets = (backendConfig, errors) => {
     candidates.push(Object.freeze({ secret: value, source, timestamp }))
   }
 
-  addSecret(backendConfig?.currentArcEncodingSecret, 'currentArcEncodingSecret')
-  addSecret(backendConfig?.pendingArcEncodingSecret, 'pendingArcEncodingSecret')
+  for (const field of CURRENT_FIELDS) addSecret(backendConfig?.[field], field)
+  for (const field of PENDING_FIELDS) addSecret(backendConfig?.[field], field)
 
-  const previous = backendConfig?.previousArcEncodingSecrets
-  if (previous !== undefined && previous !== null) {
+  for (const shape of PREVIOUS_FIELDS) {
+    const previous = backendConfig?.[shape.list]
+    if (previous === undefined || previous === null) continue
     if (!Array.isArray(previous)) {
-      errors.push('invalid previousArcEncodingSecrets: expected an array')
-    } else {
-      for (const [index, entry] of previous.entries()) {
-        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-          errors.push(`invalid previousArcEncodingSecrets[${index}]: expected an object`)
-          continue
-        }
-        if (entry.timestamp !== undefined && typeof entry.timestamp !== 'string') {
-          errors.push(`invalid previousArcEncodingSecrets[${index}].timestamp: expected a string`)
-          continue
-        }
-        if (typeof entry.secret !== 'string' || entry.secret.length === 0) {
-          errors.push(`invalid previousArcEncodingSecrets[${index}].secret: expected a non-empty string`)
-          continue
-        }
-        addSecret(
-          entry.secret,
-          `previousArcEncodingSecrets[${index}]`,
-          entry.timestamp || null
-        )
+      errors.push(`invalid ${shape.list}: expected an array`)
+      continue
+    }
+    for (const [index, entry] of previous.entries()) {
+      const source = `${shape.list}[${index}]`
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        errors.push(`invalid ${source}: expected an object`)
+        continue
       }
+      const timestamp = entry[shape.timestamp]
+      const unixSeconds = shape.backend && Number.isFinite(timestamp)
+      if (timestamp !== undefined && typeof timestamp !== 'string' && !unixSeconds) {
+        errors.push(`invalid ${source}.${shape.timestamp}: expected a ${shape.backend ? 'number or a string' : 'string'}`)
+        continue
+      }
+      const secret = entry[shape.secret]
+      // An empty secret is left out of a backend entry. That is not an error.
+      if (shape.backend && (secret === undefined || secret === '')) continue
+      if (typeof secret !== 'string' || secret.length === 0) {
+        errors.push(`invalid ${source}.${shape.secret}: expected a non-empty string`)
+        continue
+      }
+      addSecret(secret, source, unixSeconds ? new Date(timestamp * 1000).toISOString() : (timestamp || null))
     }
   }
 
