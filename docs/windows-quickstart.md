@@ -101,31 +101,11 @@ without a `kid` falls back to the account-wide HS256 secret and is rejected unle
 
 ## 5. Upload the backend config
 
-> [!IMPORTANT]
-> **PowerShell has no `<` input redirection.** The README's
-> `npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json` fails with a parser
-> error. Pipe the file instead:
+Nothing to run here. `npm run deploy` in step 10 uploads `approov-config.json` together with
+the code. Keep the file beside `wrangler.toml`.
 
-```powershell
-Get-Content -Raw approov-config.json | npx wrangler secret put APPROOV_BACKEND_CONFIG
-```
-
-From `cmd.exe`, the redirection form in the README works unchanged:
-
-```bat
-npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json
-```
-
-Verify the binding exists:
-
-```powershell
-npx wrangler secret list
-```
-
-> [!WARNING]
-> Never regenerate this file with `>` under Windows PowerShell 5.1 — the redirection operator
-> writes **UTF-16LE**, and the Worker's `JSON.parse` of `APPROOV_BACKEND_CONFIG` will fail at
-> startup. If you must write the file from a script, use `Set-Content -Encoding utf8`.
+The command reads UTF-8 and UTF-16 files, so a file that Windows PowerShell 5.1 wrote with
+`>` also works.
 
 ## 6. Configure the upstream API
 
@@ -241,8 +221,8 @@ npx wrangler tail --format pretty
   `APPROOV_BACKEND_CONFIG.apis`, or its entry has no `kid`. Run `npx wrangler tail` (or read
   the `npm start` output): the `approov: unable to resolve incoming API policy` line carries a
   `reason` that names the hostname and what is missing.
-- **`invalid env.APPROOV_BACKEND_CONFIG`** — the secret was uploaded with the wrong encoding.
-  Re-export with the Approov CLI and re-upload using the pipe form.
+- **`invalid env.APPROOV_BACKEND_CONFIG`**: the file is not valid JSON. Export it again
+  with the Approov CLI and run `npm run deploy`.
 
 ## Before going live
 

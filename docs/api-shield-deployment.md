@@ -77,10 +77,10 @@ API_PORT = "443"
 APPROOV_MODE = "annotate"
 ```
 
-Upload the backend configuration as an encrypted Worker secret:
+Deploy. The command uploads `approov-config.json` from beside `wrangler.toml` as encrypted
+Worker secrets, together with the code:
 
 ```shell
-npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json
 npm run deploy -- --tag "$(git describe --tags --always --dirty)"
 ```
 

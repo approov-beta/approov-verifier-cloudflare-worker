@@ -29,10 +29,9 @@ Export the complete configuration with Approov CLI 3.6.0 or later:
 
 ```shell
 approov secret -getBackendConfig approov-config.json
-npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json
 ```
 
-Use the v2 Worker's name when uploading. The export must include the incoming public hostname in `apis` and its matching pass/fail keys.
+Keep the file beside the v2 Worker's `wrangler.toml`. `npm run deploy` uploads it with the code. The export must include the incoming public hostname in `apis` and its matching pass/fail keys.
 Keep the complete export. For local tests, put its JSON on one line in `.dev.vars`.
 Do not commit secrets or the export.
 

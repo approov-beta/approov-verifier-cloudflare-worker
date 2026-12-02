@@ -4,6 +4,7 @@ import { unstable_readConfig as readConfig, unstable_getVarsForDev as getVarsFor
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { assertValidConfig } from '../src/config/schema.mjs'
+import { isPartsPointer, packBackendConfig } from '../src/config/backend-config.mjs'
 import { generatePluginRegistry } from './generate-plugins.mjs'
 
 // Bundle the same runtime validator in memory, including plugin JSON imports.
@@ -98,7 +99,44 @@ export const configArguments = (argv) => {
   return args
 }
 
-export const validateConfig = (argv, { development = false } = {}) => {
+// Read a text file whatever a Windows shell did to its encoding. PowerShell 5.1
+// redirection writes UTF-16LE with a byte order mark.
+const readText = (file) => {
+  const bytes = readFileSync(file)
+  const text = bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.toString('utf16le') : bytes.toString('utf8')
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+}
+
+// Secrets files are JSON or dotenv, as Wrangler accepts them.
+const readSecretsFile = (config, file) => {
+  try {
+    const secrets = JSON.parse(readFileSync(file, 'utf8'))
+    if (secrets && typeof secrets === 'object' && !Array.isArray(secrets)) return secrets
+  } catch { /* not JSON: read it as dotenv below */ }
+  return Object.fromEntries(Object.entries(getVarsForDev(
+    config.configPath, [file], {}, undefined, true
+  )).map(([name, binding]) => [name, binding.value]))
+}
+
+const parsesAsPartsPointer = (text) => {
+  try { return isPartsPointer(JSON.parse(text)) } catch { return false }
+}
+
+/**
+ * Validate the configuration a Wrangler command would use.
+ *
+ * For a deployment, the backend export is also packed into the secrets that
+ * fit Cloudflare's size limit, and validation runs on that packed form, so
+ * what is checked is exactly what is uploaded.
+ *
+ * @param {String[]} argv Wrangler arguments.
+ * @param {Object} [options]
+ * @param {Boolean} [options.development] True for `wrangler dev`.
+ * @returns {{context: Object, upload: Object|null}} The validated context, and
+ *   the secrets file content to upload with its source and size, or null when
+ *   this command has no backend export to upload.
+ */
+export const inspectConfig = (argv, { development = false } = {}) => {
   const args = configArguments(argv)
   const oldCwd = process.cwd()
   try {
@@ -114,29 +152,57 @@ export const validateConfig = (argv, { development = false } = {}) => {
         bindings, args.env, true, config.secrets
       )).map(([name, binding]) => [name, binding.value]))
     }
+    let fileSecrets = null
     if (args.secretsFile) {
-      const file = resolve(args.secretsFile)
-      let secrets
-      try { secrets = JSON.parse(readFileSync(file, 'utf8')) } catch {
-        secrets = Object.fromEntries(Object.entries(getVarsForDev(
-          config.configPath, [file], {}, undefined, true
-        )).map(([name, binding]) => [name, binding.value]))
-      }
-      bindings = { ...bindings, ...secrets }
+      fileSecrets = readSecretsFile(config, resolve(args.secretsFile))
+      bindings = { ...bindings, ...fileSecrets }
     }
     Object.assign(bindings, args.vars)
     for (const dataset of config.analytics_engine_datasets || []) {
       bindings[dataset.binding] = { writeDataPoint () {} }
     }
+
+    // The export to upload: the one in the supplied secrets file, else the
+    // approov-config.json beside the Wrangler file. A value set as a plain
+    // variable is left alone.
     const exportPath = resolve(dirname(config.configPath || 'wrangler.toml'), 'approov-config.json')
-    if (!Object.hasOwn(bindings, 'APPROOV_BACKEND_CONFIG') && existsSync(exportPath)) {
-      bindings.APPROOV_BACKEND_CONFIG = readFileSync(exportPath, 'utf8')
+    let source = null
+    if (fileSecrets && Object.hasOwn(fileSecrets, 'APPROOV_BACKEND_CONFIG')) {
+      if (bindings.APPROOV_BACKEND_CONFIG === fileSecrets.APPROOV_BACKEND_CONFIG) source = args.secretsFile
+    } else if (!Object.hasOwn(bindings, 'APPROOV_BACKEND_CONFIG') && existsSync(exportPath)) {
+      bindings.APPROOV_BACKEND_CONFIG = readText(exportPath)
+      source = 'approov-config.json'
     }
+
+    let upload = null
+    const text = bindings.APPROOV_BACKEND_CONFIG
+    if (source && !development && typeof text === 'string' && !parsesAsPartsPointer(text)) {
+      let packed = null
+      try { packed = packBackendConfig(text) } catch (err) {
+        // Invalid JSON is reported by the validator below, without the value.
+        if (!(err instanceof SyntaxError)) throw new Error(`Invalid Approov configuration:\n${err.message}`)
+      }
+      if (packed) {
+        bindings = { ...bindings, ...packed.secrets }
+        upload = { secrets: { ...fileSecrets, ...packed.secrets }, source, parts: packed.parts, bytes: packed.bytes }
+      }
+    }
+
     const context = establishContext(bindings, { preflight: !development })
     assertValidConfig(context)
     assertServedHostnames(config, context)
-    return context
+    return { context, upload }
   } finally {
     process.chdir(oldCwd)
   }
+}
+
+export const validateConfig = (argv, options) => inspectConfig(argv, options).context
+
+// One line for the operator: what will be uploaded, never its content.
+export const describeUpload = (upload) => {
+  const size = `${upload.bytes.toLocaleString('en-US')} bytes`
+  return upload.parts
+    ? `Approov backend configuration from ${upload.source}: ${size} in ${upload.parts} secret parts (APPROOV_BACKEND_CONFIG_1 to _${upload.parts})`
+    : `Approov backend configuration from ${upload.source}: ${size} in one secret`
 }
