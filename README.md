@@ -1409,3 +1409,8 @@ The claim must contain canonical, padded standard base64 for exactly 16 bytes.
 See the [proposal and worked example](docs/partitioned-config-proposal.md) and
 [v1 specification](docs/partitioned-config-specification.md). This branch contains
 an isolated inspection implementation; production adoption is pending discussion.
+
+The [Durable Object proposal](docs/durable-object-config-proposal.md) describes a
+separate design using one complete encrypted configuration snapshot, manual
+upload initially, and future polling. It is a proposal; this branch's executable
+prototype still uses partitioned bindings and optional ARC KV storage.
