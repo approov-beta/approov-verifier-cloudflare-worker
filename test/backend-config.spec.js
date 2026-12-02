@@ -17,7 +17,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex')
 
-// An account at the default limits: 25 APIs and 10 keysets.
+// A large export: 25 APIs and 10 keysets.
 const largeConfig = () => {
   const kids = Array.from({ length: 10 }, (_, i) => `keyset-${i}`)
   const apis = { ...BACKEND_CONFIG.apis }

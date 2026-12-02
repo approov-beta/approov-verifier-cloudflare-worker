@@ -30,7 +30,7 @@ const project = (name, settings = {}) => {
   return { folder, configPath, exportPath: join(folder, 'approov-config.json') }
 }
 
-// An account at the default limits: 25 APIs and 10 keysets.
+// A large export: 25 APIs and 10 keysets.
 const largeConfig = (extra = {}) => {
   const kids = Array.from({ length: 10 }, (_, i) => `keyset-${i}`)
   const apis = { ...BACKEND_CONFIG.apis }
@@ -113,7 +113,7 @@ test('a large export is validated in the packed form that is uploaded', () => {
   assert.equal(describeUpload(upload), `Approov backend configuration from approov-config.json: ${upload.bytes.toLocaleString('en-US')} bytes in ${upload.parts} secret parts (APPROOV_BACKEND_CONFIG_1 to _${upload.parts})`)
 })
 
-test('an export at the default account limits with RSA-4096 keys deploys and verifies tokens', { timeout: 120000 }, async () => {
+test('a large export with RSA-4096 keys deploys and verifies tokens', { timeout: 120000 }, async () => {
   const jwkOf = (publicKey, kid) => ({ ...publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' })
   const pass = crypto.generateKeyPairSync('rsa', { modulusLength: 4096 })
   const fail = crypto.generateKeyPairSync('rsa', { modulusLength: 4096 })
