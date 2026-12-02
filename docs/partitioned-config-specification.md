@@ -33,6 +33,23 @@ The reader MUST reject invalid manifests, incorrect names or digests, missing pa
 
 The generator MUST enforce the manifest budget and a configured combined variables/secrets count (default 64). It accepts an inventory of existing variable/secret names so shared names are counted once. Deployment preparation MUST supply the complete inventory, including retained stale secret bindings. Each section descriptor additionally limits its part array to 128 entries; the manifest byte budget is tighter in practice. The finite manifest budget can reject a configuration before platform binding limits are reached. No unlimited configuration size is promised.
 
+## Signing algorithm compatibility
+
+Reconstruction does not filter signing keys. The existing verifier accepts only
+`HS256` with `oct`, `ES256` with `EC`/`P-256`, and `RS256` with `RSA`. `ES384`,
+`PS256` and every other signing algorithm outside that allowlist are unsupported.
+A disallowed signing key in any exported JWKS rejects the entire configuration,
+even if it is not assigned to an enabled API. This prevents silent acceptance of
+only part of the supplied export. Encryption-only keys remain ignored.
+
+Preflight and startup must identify the affected JWKS section and recognized
+unsupported algorithm names, list the supported algorithms, and instruct the
+operator to replace/remove unsupported keys in the account and re-export. Unknown
+or missing algorithm values must be masked, and diagnostics must not expose key
+IDs, key material or arbitrary export values. The allowlist is unchanged by this
+error-reporting improvement. See the [README](../README.md) for the full example
+and remediation steps. A successful split alone does not establish compatibility.
+
 ## ARC KV protocol
 
 `APPROOV_ARC_MAPPINGS_KV` is the namespace binding. `APPROOV_ARC_MAPPINGS_SHA256` pins the current catalogue; `APPROOV_ARC_MAPPINGS_KEY` MUST equal `arc/catalogue/<digest>`. `APPROOV_ARC_BASELINE_SHA256` pins an immutable previous-release account baseline at the same key convention. Omitting this optional baseline retains the earlier implementation's bundled-catalogue comparison.

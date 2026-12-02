@@ -662,10 +662,50 @@ tokens to expire, and then set it back to `false`.
 
 </details>
 
-The worker accepts signing JWKs declared as `HS256`/`oct`, `ES256`/`EC P-256`,
-or `RS256`/`RSA`. Encryption-only keys such as `A256GCMKW` are ignored; JWE is
+The Worker accepts only these signing JWK algorithms:
+
+| Algorithm | Required key type | Required EC curve |
+|---|---|---|
+| `HS256` | `oct` | — |
+| `ES256` | `EC` | `P-256` |
+| `RS256` | `RSA` | — |
+
+`ES384` and `PS256` are unsupported, as are all signing algorithms outside this
+list. Support in a cryptographic library does not enable an algorithm in the
+Worker: the verifier enforces this explicit allowlist and checks the declared
+key type and curve. This change improves diagnostics; it adds no algorithms.
+Encryption-only keys (`use: "enc"` or `alg: "A256GCMKW"`) are ignored; JWE is
 not supported. Every verification attempt is pinned to the selected JWK's
 declared algorithm and key type.
+
+**All exported signing keys are validated before the configuration is accepted.**
+An unsupported signing key in `defaultPassJWKS`, `passJWKS` or `failJWKS` rejects
+the entire backend configuration, even when no enabled API references that key.
+The Worker validates the export as one consistent configuration and does not
+silently discard unsupported signing keys to make a partial configuration usable.
+This applies equally to the original backend secret and reconstructed partitioned
+configuration. Splitting a file successfully is not semantic validation.
+
+Preflight and startup identify the affected JWKS section, list the recognized
+unsupported algorithms present in it, and explain the supported set and remedy.
+For example:
+
+```text
+invalid passJWKS in env.APPROOV_BACKEND_CONFIG: unsupported signing algorithms: ES384, PS256. Supported signing algorithms: HS256, ES256, RS256. The entire backend configuration is rejected, even if these signing keys are not referenced by an enabled API. Replace or remove unsupported signing keys in the account and export the backend configuration again.
+```
+
+The same diagnostic is produced for `failJWKS` if it contains unsupported signing
+keys. Unrecognized or missing algorithm values use a fixed placeholder; arbitrary
+field values, key IDs and key material are not included in these diagnostics.
+Malformed keys continue to receive a sanitized generic error.
+
+To resolve this, replace or remove unsupported keyset entries in the Approov
+account, update any affected API assignments, and download a fresh backend
+configuration. Re-run configuration validation before deployment. Merely disabling
+an API or changing its assignment does not remove an unsupported key from the
+export. This startup error is distinct from the `INVALID_ALG` annotation for a
+request token that uses a disallowed algorithm against an otherwise valid
+configuration.
 
 <details>
 <summary><strong>Token binding</strong></summary>

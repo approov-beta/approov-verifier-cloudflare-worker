@@ -204,3 +204,23 @@ test('the actual Worker entrypoint refuses invalid bindings during initializatio
     }
   }
 })
+
+test('preflight rejects unused ES384 and PS256 keys with actionable safe diagnostics before invoking Wrangler', () => {
+  const backend = JSON.parse(makeBackendConfig())
+  for (const field of ['passJWKS', 'failJWKS']) {
+    backend[field].keys.push(
+      { use: 'sig', alg: 'ES384', kty: 'EC', kid: 'PRIVATE-KID', x: 'PRIVATE-MATERIAL' },
+      { use: 'sig', alg: 'PS256', kty: 'RSA', kid: 'PRIVATE-KID', n: 'PRIVATE-MATERIAL' }
+    )
+  }
+  const file = join(folder, 'unsupported-algorithms-secrets.json')
+  writeFileSync(file, JSON.stringify({ APPROOV_BACKEND_CONFIG: JSON.stringify(backend) }))
+  const result = spawnSync(process.execPath, ['scripts/wrangler.mjs', 'deploy', '--dry-run', '--config', configPath, '--secrets-file', file], { encoding: 'utf8' })
+  assert.equal(result.status, 1)
+  for (const field of ['passJWKS', 'failJWKS']) assert(result.stderr.includes(`invalid ${field} in env.APPROOV_BACKEND_CONFIG: unsupported signing algorithms: ES384, PS256`))
+  assert(result.stderr.includes('Supported signing algorithms: HS256, ES256, RS256'))
+  assert(result.stderr.includes('even if these signing keys are not referenced by an enabled API'))
+  assert(result.stderr.includes('export the backend configuration again'))
+  assert(!result.stderr.includes('PRIVATE-'))
+  assert(!result.stdout.includes('wrangler'))
+})

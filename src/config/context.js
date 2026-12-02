@@ -77,6 +77,14 @@ const ALGORITHM_EC_CURVES = Object.freeze({
   ES256: 'P-256'
 })
 
+// Only recognized algorithm names may reach diagnostics. Never echo arbitrary
+// alg/kid values or key material from an invalid export.
+const UNSUPPORTED_ALGORITHM_NAMES = Object.freeze([
+  'HS384', 'HS512', 'RS384', 'RS512', 'ES384', 'ES512', 'ES256K',
+  'PS256', 'PS384', 'PS512', 'EdDSA', 'Ed25519', 'Ed448', 'none'
+])
+class UnsupportedSigningAlgorithmsError extends Error {}
+
 /**
  * Parse signing keys from a CLI-exported JWKS into typed verifier records.
  * Encryption-only entries are ignored; malformed signing entries fail startup.
@@ -91,6 +99,7 @@ const parseVerifiersFromJwks = (jwks, source) => {
   }
 
   const verifiers = new Map()
+  const unsupportedAlgorithms = new Set()
   for (const jwk of jwks.keys) {
     if (!jwk || typeof jwk !== 'object') {
       throw new Error(`${source} contains a non-object JWK`)
@@ -101,7 +110,8 @@ const parseVerifiersFromJwks = (jwks, source) => {
       throw new Error(`${source} JWK "${jwk.kid || '__default__'}" must declare use "sig"`)
     }
     if (!APPROOV_PERMITTED_ALGORITHMS.includes(jwk.alg)) {
-      throw new Error(`${source} JWK "${jwk.kid || '__default__'}" uses unsupported signing algorithm "${String(jwk.alg)}"`)
+      unsupportedAlgorithms.add(UNSUPPORTED_ALGORITHM_NAMES.includes(jwk.alg) ? jwk.alg : '(unrecognized or missing algorithm)')
+      continue
     }
 
     const expectedKeyType = ALGORITHM_KEY_TYPES[jwk.alg]
@@ -133,6 +143,14 @@ const parseVerifiersFromJwks = (jwks, source) => {
       source,
       key
     }))
+  }
+  if (unsupportedAlgorithms.size) {
+    throw new UnsupportedSigningAlgorithmsError(
+      `unsupported signing algorithms: ${[...unsupportedAlgorithms].sort().join(', ')}. ` +
+      `Supported signing algorithms: ${APPROOV_PERMITTED_ALGORITHMS.join(', ')}. ` +
+      'The entire backend configuration is rejected, even if these signing keys are not referenced by an enabled API. ' +
+      'Replace or remove unsupported signing keys in the account and export the backend configuration again.'
+    )
   }
   return verifiers
 }
@@ -219,7 +237,10 @@ export const establishContext = (env, { preflight = false } = {}) => {
       try {
         assign(parseVerifiersFromJwks(backendConfig?.[field], field))
       } catch (err) {
-        errors.push(`invalid ${field} in env.APPROOV_BACKEND_CONFIG: ${err.message.includes('duplicate key ID') ? 'duplicate key ID' : 'invalid signing key set'}`)
+        const reason = err instanceof UnsupportedSigningAlgorithmsError
+          ? err.message
+          : (err.message.includes('duplicate key ID') ? 'duplicate key ID' : 'invalid signing key set')
+        errors.push(`invalid ${field} in env.APPROOV_BACKEND_CONFIG: ${reason}`)
       }
     }
     if (![...approovTokenDefaultPassKeys.values()].some((verifier) => verifier.alg === 'HS256')) {
