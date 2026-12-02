@@ -1,7 +1,7 @@
 // Shared by the deployment tooling and the Worker. Errors never include values.
 //
-// Cloudflare limits one secret to 5 KB, and an Approov backend export can be
-// larger. The deployment tooling therefore uploads the export in one of two
+// Cloudflare limits one secret to 5 KB (5,120 bytes), and an Approov backend
+// export is usually larger. The deployment tooling therefore uploads the export in one of two
 // shapes, and the Worker reads both:
 //
 //   small:  APPROOV_BACKEND_CONFIG     = the export as compact JSON
@@ -11,7 +11,8 @@
 // All pieces are secrets and are uploaded with the code in one deployment.
 import { createHash } from 'node:crypto'
 
-// Largest value stored in one secret. Kept below the documented 5 KB limit.
+// Largest value stored in one secret. Cloudflare rejects a secret over 5,120
+// bytes (measured on 2026-12-02), so this leaves a margin of 620 bytes.
 export const PART_BYTES = 4500
 // 32 parts hold 144 KB, several times the largest account export, and leave
 // room for other settings within Cloudflare's 64 variables on the Free plan.

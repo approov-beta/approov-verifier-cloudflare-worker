@@ -601,7 +601,8 @@ in `.dev.vars`). The worker loads all Approov JWKS and ARC configuration from th
 
 #### Large backend exports
 
-Cloudflare accepts at most 5 KB in one secret. An export with many APIs or RSA keys is larger.
+Cloudflare accepts at most 5 KB (5,120 bytes) in one secret. Most exports are larger, even
+with the whitespace removed.
 `npm run deploy` handles this for you:
 
 1. It removes the whitespace from `approov-config.json`.
@@ -618,6 +619,11 @@ Approov backend configuration from approov-config.json: 8,940 bytes in 2 secret 
 All parts are secrets, and they are uploaded with the code in one deployment. The Worker joins
 them once at startup and checks the SHA-256. It makes no network request for this. If a part
 is missing or comes from another upload, the Worker refuses to start and the deployment fails.
+
+Never change a part with `wrangler secret put`. Cloudflare accepts such a change without
+starting the Worker. Every request then gets a `503` until the next `npm run deploy`. Nothing
+is forwarded to your origin in that state. Replacing `APPROOV_BACKEND_CONFIG` with invalid
+JSON has the same effect.
 
 - Parts left over from an older, larger export are ignored. Remove them with
   `npx wrangler secret delete APPROOV_BACKEND_CONFIG_<n>` if you want a clean list.
@@ -1236,7 +1242,7 @@ npx wrangler tail --format pretty
 | `500`, and the log reason says `has Approov tokens disabled` | The export has `isPassKeyPresent: false` for this hostname, so Approov issues no tokens for it. Register it with a keyset key: [steps 1.4 to 1.6](#step-14-register-the-hostname-with-that-key). |
 | `npm start` or `npm run deploy` stops with `Invalid Approov configuration` | Preflight lists each invalid or unknown variable by name. Fix the listed entries in `wrangler.toml` or `.dev.vars`. If it names a hostname instead, that hostname is not registered or has no keyset key in `approov-config.json`: do [steps 1.4 to 1.6](#step-14-register-the-hostname-with-that-key). |
 | Cloudflare rejects an upload with validation error `10021` | A deployed binding, usually the `APPROOV_BACKEND_CONFIG` secret, is missing or invalid. Export the configuration again and run `npm run deploy`. |
-| The log or the deploy output says `part 2 of 3 (env.APPROOV_BACKEND_CONFIG_2) is missing` or `do not match the recorded SHA-256` | The secret parts on Cloudflare come from different uploads, usually because one was changed by hand. Run `npm run deploy` again. It uploads all parts together. See [Large backend exports](#large-backend-exports). |
+| Every request returns `503` with `error code: 1105` after a secret was changed, or the log or the deploy output says `part 2 of 3 (env.APPROOV_BACKEND_CONFIG_2) is missing` or `do not match the recorded SHA-256` | The secret parts on Cloudflare come from different uploads, usually because one was changed by hand. Run `npm run deploy` again. It uploads all parts together. See [Large backend exports](#large-backend-exports). |
 | Every token reports `INVALID_SIG` | The uploaded configuration does not hold the key that signed the token. Do [steps 1.5 and 1.6](#step-15-export-the-config-and-check-it) again after any keyset or API change, then generate new example tokens. |
 | `502 Bad Gateway` with the body `Bad Gateway` | The Worker could not reach the upstream and logged `approov: upstream request failed`. Check `API_DOMAIN`, `API_PORT` and that the origin accepts HTTPS. |
 | `508 Loop Detected` | The forwarded request came back to the Worker. `API_PASSTHROUGH` is enabled outside the Worker Route topology, `API_DOMAIN` names the Worker's own Custom Domain or `workers.dev` hostname, or `global_fetch_strictly_public` is on. A client that sends the `Approov-Gateway-Hop` header itself gets it too. See [deployment topologies](docs/deployment-topologies.md). |
