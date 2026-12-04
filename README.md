@@ -632,6 +632,8 @@ JSON has the same effect.
 - If you deploy with your own `--secrets-file`, put the export in it as
   `APPROOV_BACKEND_CONFIG`. `npm run deploy -- --secrets-file <file>` packs it the same way and
   keeps your other secrets.
+  Dotenv secret values are literal: `$NAME` and `${NAME}` are not expanded, and
+  environment variables from the deployment process are not added to the upload.
 
 ### Environment variables (`[vars]`)
 
