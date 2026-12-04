@@ -3,6 +3,7 @@ import { resolve, dirname } from 'node:path'
 import { unstable_readConfig as readConfig, unstable_getVarsForDev as getVarsForDev } from 'wrangler'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { parse as parseDotenv } from 'dotenv'
 import { assertValidConfig } from '../src/config/schema.mjs'
 import { isPartsPointer, packBackendConfig } from '../src/config/backend-config.mjs'
 import { generatePluginRegistry } from './generate-plugins.mjs'
@@ -108,14 +109,17 @@ const readText = (file) => {
 }
 
 // Secrets files are JSON or dotenv, as Wrangler accepts them.
-const readSecretsFile = (config, file) => {
+const readSecretsFile = (file) => {
+  const text = readFileSync(file, 'utf8')
   try {
-    const secrets = JSON.parse(readFileSync(file, 'utf8'))
+    const secrets = JSON.parse(text)
     if (secrets && typeof secrets === 'object' && !Array.isArray(secrets)) return secrets
   } catch { /* not JSON: read it as dotenv below */ }
-  return Object.fromEntries(Object.entries(getVarsForDev(
-    config.configPath, [file], {}, undefined, true
-  )).map(([name, binding]) => [name, binding.value]))
+  // Match Wrangler's upload parser: no $ expansion or process.env inheritance.
+  // The development loader does both, so must never supply deployment secrets.
+  const secrets = parseDotenv(text)
+  if (Object.keys(secrets).length === 0) throw new Error('The supplied secrets file must contain JSON or dotenv secrets')
+  return secrets
 }
 
 const parsesAsPartsPointer = (text) => {
@@ -154,7 +158,7 @@ export const inspectConfig = (argv, { development = false } = {}) => {
     }
     let fileSecrets = null
     if (args.secretsFile) {
-      fileSecrets = readSecretsFile(config, resolve(args.secretsFile))
+      fileSecrets = readSecretsFile(resolve(args.secretsFile))
       bindings = { ...bindings, ...fileSecrets }
     }
     Object.assign(bindings, args.vars)

@@ -273,6 +273,59 @@ test('an export in a supplied secrets file is packed and its other secrets are k
   assert.deepEqual(Object.keys(merged.secrets), ['APPROOV_ACCOUNT_MESSAGE_SIGNING_SECRET', 'APPROOV_BACKEND_CONFIG'])
 })
 
+test('dotenv uploads preserve literal dollar values without importing process secrets', async t => {
+  const reference = 'APPROOV_UPLOAD_TEST_REFERENCE'
+  const previous = process.env[reference]
+  const previousInclude = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV
+  process.env[reference] = 'must-not-expand-or-upload'
+  try {
+    for (const [embedded, includeProcess] of [[true, 'false'], [false, 'false'], [true, 'true'], [false, 'true']]) {
+      process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = includeProcess
+      const { folder, configPath, exportPath } = project(`literal-dotenv-${embedded}-${includeProcess}`)
+      const config = largeConfig({ note: `literal $${reference} and \${${reference}}` })
+      const expected = {
+        UPSTREAM_SINGLE: 'prefix$APPROOV_UPLOAD_TEST_REFERENCE',
+        UPSTREAM_DOUBLE: `prefix\${${reference}}`,
+        UPSTREAM_BARE: 'prefix$APPROOV_UPLOAD_TEST_REFERENCE',
+        UPSTREAM_UNSET: 'prefix$APPROOV_UPLOAD_TEST_REFERENCE_UNSET',
+        EMPTY_SECRET: ''
+      }
+      const file = join(folder, 'literal.env')
+      writeFileSync(file, [
+        ...(embedded ? [`APPROOV_BACKEND_CONFIG='${JSON.stringify(config)}'`] : []),
+        `UPSTREAM_SINGLE='${expected.UPSTREAM_SINGLE}'`,
+        `UPSTREAM_DOUBLE="${expected.UPSTREAM_DOUBLE}"`,
+        `UPSTREAM_BARE=${expected.UPSTREAM_BARE}`,
+        `UPSTREAM_UNSET='${expected.UPSTREAM_UNSET}'`,
+        'EMPTY_SECRET='
+      ].join('\n'))
+      if (!embedded) writeFileSync(exportPath, pretty(config))
+      const args = ['deploy', '--config', configPath, '--secrets-file', file]
+      const { upload } = inspectConfig(args)
+      assert.equal(Object.hasOwn(upload.secrets, reference), false)
+      const { record } = await runStub(t, args)
+      for (const [name, value] of Object.entries(expected)) assert.equal(record.secrets[name], value)
+      assert.deepEqual(JSON.parse(joined(record.secrets)), config)
+      assert.deepEqual(Object.keys(record.secrets).sort(), [...Object.keys(expected), 'APPROOV_BACKEND_CONFIG', ...partNames(record.secrets)].sort())
+    }
+  } finally {
+    if (previous === undefined) delete process.env[reference]
+    else process.env[reference] = previous
+    if (previousInclude === undefined) delete process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV
+    else process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV = previousInclude
+  }
+})
+
+test('empty or malformed dotenv input stops the upload before invoking Wrangler', async t => {
+  for (const [name, content] of [['empty', ''], ['malformed', 'not a secrets file']]) {
+    const { folder, configPath, exportPath } = project(`invalid-dotenv-${name}`)
+    writeFileSync(exportPath, pretty(BACKEND_CONFIG))
+    const file = join(folder, 'secrets.env')
+    writeFileSync(file, content)
+    await assert.rejects(runStub(t, ['deploy', '--config', configPath, '--secrets-file', file]), /must contain JSON or dotenv secrets/)
+  }
+})
+
 test('a secrets file that is already packed is validated and passed through', async t => {
   const { folder, configPath } = project('prepacked')
   const packed = packBackendConfig(pretty(largeConfig())).secrets
