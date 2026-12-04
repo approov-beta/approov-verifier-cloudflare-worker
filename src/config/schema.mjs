@@ -12,6 +12,10 @@ export const LEGACY_CONFIG = Object.freeze({
   APPROOV_ANALYTICS_LOG: 'APPROOV_LOGGING_ENABLED'
 })
 
+// A large backend export is uploaded as numbered secret parts. See
+// backend-config.mjs. Numbers have no leading zero and at most two digits.
+export const BACKEND_CONFIG_PART_NAME = /^APPROOV_BACKEND_CONFIG_[1-9]\d?$/
+
 const CORE_SCHEMA = Object.freeze({
   APPROOV_MODE: { type: 'enum', values: ['annotate', 'block'] },
   APPROOV_TOKEN_ACTION: { type: 'enum', values: ['block', 'continue'] },
@@ -83,7 +87,8 @@ export const validateWorkerConfig = (env, pluginSchemas = []) => {
   const schema = { ...CORE_SCHEMA }
   for (const fields of pluginSchemas) {
     for (const [name, rule] of Object.entries(fields)) {
-      if (!name.startsWith('APPROOV_') || Object.hasOwn(schema, name) || Object.hasOwn(LEGACY_CONFIG, name)) {
+      if (!name.startsWith('APPROOV_') || Object.hasOwn(schema, name) || Object.hasOwn(LEGACY_CONFIG, name) ||
+        BACKEND_CONFIG_PART_NAME.test(name)) {
         errors.push(`plugin configuration field ${name} conflicts with the Worker schema`)
       } else {
         schema[name] = rule
@@ -93,6 +98,9 @@ export const validateWorkerConfig = (env, pluginSchemas = []) => {
   for (const name of Object.keys(env)) {
     if (Object.hasOwn(LEGACY_CONFIG, name)) {
       errors.push(`env.${name} is no longer supported; use ${LEGACY_CONFIG[name]}`)
+    } else if (BACKEND_CONFIG_PART_NAME.test(name)) {
+      const error = scalarError(env[name], CORE_SCHEMA.APPROOV_BACKEND_CONFIG)
+      if (error) errors.push(`env.${name} ${error}`)
     } else if (name.startsWith('APPROOV_') && !Object.hasOwn(schema, name)) {
       errors.push(`unknown configuration field env.${name}`)
     }

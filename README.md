@@ -174,12 +174,12 @@ The file holds key material. The repository ignores it so it cannot be committed
 
 ```json
 {
-  "currentArcEncodingSecret": "ObfuscatedCurrentSecret",
-  "pendingArcEncodingSecret": "ObfuscatedPendingSecret",
-  "previousArcEncodingSecrets": [
+  "arcEncodingSecret": "ObfuscatedCurrentSecret",
+  "pendingARCEncodingSecret": "ObfuscatedPendingSecret",
+  "previousARCEncodingSecrets": [
     {
-      "secret": "ObfuscatedPreviousSecret",
-      "timestamp": "2026-04-08T12:19:30+01:00"
+      "ARCEncodingSecret": "ObfuscatedPreviousSecret",
+      "Timestamp": 1775647170
     }
   ],
   "defaultPassJWKS": {
@@ -217,16 +217,19 @@ The key ID of each hostname must be present in both `passJWKS` and `failJWKS`.
 #### Step 1.6: Upload the config and deploy
 
 ```shell
-npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json
 npm run validate:config
 npm run deploy
 ```
 
-If Wrangler asks to create the Worker, say yes. The whole export goes into one encrypted
-secret, and Wrangler refuses to deploy without it.
+If Wrangler asks to create the Worker, say yes.
 
-Both `npm` commands read `approov-config.json` and stop if your hostname has no keyset key in
-it. Keep the file beside `wrangler.toml` and export it again before each deploy.
+`npm run deploy` reads `approov-config.json`, checks it, and uploads it as encrypted secrets
+together with the code. Keep the file beside `wrangler.toml` and export it again before each
+deploy. Both commands stop if your hostname has no keyset key in the file.
+
+Cloudflare limits one secret to 5 KB. The command removes the whitespace from the export, and
+splits an export that is still too large across several secrets. You do not have to do
+anything for this. See [Large backend exports](#large-backend-exports).
 
 `wrangler.toml` needs no changes yet. It forwards to `postman-echo.com`, which sends back the
 headers it received, so you can see what the Worker added.
@@ -583,17 +586,54 @@ must verify. See [message signing checks](#message-signing-checks) for the full 
 
 ### Secrets (key material)
 
-Set with `wrangler secret put APPROOV_BACKEND_CONFIG` (or, locally, in `.dev.vars`). The worker
-loads all Approov JWKS and ARC configuration from this single encrypted value.
+`npm run deploy` uploads `APPROOV_BACKEND_CONFIG` from `approov-config.json` (locally, set it
+in `.dev.vars`). The worker loads all Approov JWKS and ARC configuration from this export.
 
 | Secret | Required | Description |
 |---|---|---|
 | `APPROOV_BACKEND_CONFIG` | Required | Complete CLI-exported config. Supplies default/pass/fail JWKS, per-domain API assignments, current/pending/previous ARC secrets, and ARC mappings in one encrypted value. |
+| `APPROOV_BACKEND_CONFIG_1`, `_2`, ... | Set by `npm run deploy` only | Parts of an export that is larger than one secret. Never set these by hand. See [Large backend exports](#large-backend-exports). |
 | `APPROOV_ACCOUNT_MESSAGE_SIGNING_SECRET` | When checking account signatures | Account message-signing secret (raw, base64, or base64url — auto-detected). Account signatures use a device key derived from these secret bytes. |
 
 > **Why a single secret?** Sensitive material is encrypted at rest by Cloudflare, never
 > committed to source control or stored in plaintext in `wrangler.toml`, and you avoid
 > escaping JSON key sets inside TOML.
+
+#### Large backend exports
+
+Cloudflare accepts at most 5 KB (5,120 bytes) in one secret. Most exports are larger, even
+with the whitespace removed.
+`npm run deploy` handles this for you:
+
+1. It removes the whitespace from `approov-config.json`.
+2. If the result is 4,500 bytes or less, it uploads it as `APPROOV_BACKEND_CONFIG`.
+3. If not, it cuts it into parts of 4,500 bytes: `APPROOV_BACKEND_CONFIG_1`, `_2`, and so on.
+   `APPROOV_BACKEND_CONFIG` then holds only the number of parts and their SHA-256.
+
+The command prints which form it used:
+
+```text
+Approov backend configuration from approov-config.json: 8,940 bytes in 2 secret parts (APPROOV_BACKEND_CONFIG_1 to _2)
+```
+
+All parts are secrets, and they are uploaded with the code in one deployment. The Worker joins
+them once at startup and checks the SHA-256. It makes no network request for this. If a part
+is missing or comes from another upload, the Worker refuses to start and the deployment fails.
+
+Never change a part with `wrangler secret put`. Cloudflare accepts such a change without
+starting the Worker. Every request then gets a `503` until the next `npm run deploy`. Nothing
+is forwarded to your origin in that state. Replacing `APPROOV_BACKEND_CONFIG` with invalid
+JSON has the same effect.
+
+- Parts left over from an older, larger export are ignored. Remove them with
+  `npx wrangler secret delete APPROOV_BACKEND_CONFIG_<n>` if you want a clean list.
+- `npx wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json` still works for a
+  small export. It cannot upload one over the limit. Use `npm run deploy`.
+- If you deploy with your own `--secrets-file`, put the export in it as
+  `APPROOV_BACKEND_CONFIG`. `npm run deploy -- --secrets-file <file>` packs it the same way and
+  keeps your other secrets.
+  Dotenv secret values are literal: `$NAME` and `${NAME}` are not expanded, and
+  environment variables from the deployment process are not added to the upload.
 
 ### Environment variables (`[vars]`)
 
@@ -924,10 +964,11 @@ multiple API keysets are accepted by the deployment.
 
 ### Rotating ARC encoding secrets
 
-The latest CLI backend export contains the active ARC secret in
-`currentArcEncodingSecret`, an optional staged secret in `pendingArcEncodingSecret`, and
-archived secrets in `previousArcEncodingSecrets`. Deploy the freshly exported configuration
-before promoting a pending secret.
+The CLI backend export contains the active ARC secret in `arcEncodingSecret`, an optional
+staged secret in `pendingARCEncodingSecret`, and archived secrets in
+`previousARCEncodingSecrets`. The Worker also reads the spellings `currentArcEncodingSecret`,
+`pendingArcEncodingSecret` and `previousArcEncodingSecrets`. Deploy the freshly exported
+configuration before promoting a pending secret.
 
 For every trusted PASS or FAIL token ARC, the worker tries the exported secrets in this order:
 
@@ -1203,7 +1244,8 @@ npx wrangler tail --format pretty
 | `500`, and the log reason says `is not present in APPROOV_BACKEND_CONFIG.apis` | The hostname is not in the uploaded configuration. Check the hostname, then do [steps 1.4 to 1.6](#step-14-register-the-hostname-with-that-key). Locally, call the registered hostname with `curl --resolve` rather than `localhost`. |
 | `500`, and the log reason says `has Approov tokens disabled` | The export has `isPassKeyPresent: false` for this hostname, so Approov issues no tokens for it. Register it with a keyset key: [steps 1.4 to 1.6](#step-14-register-the-hostname-with-that-key). |
 | `npm start` or `npm run deploy` stops with `Invalid Approov configuration` | Preflight lists each invalid or unknown variable by name. Fix the listed entries in `wrangler.toml` or `.dev.vars`. If it names a hostname instead, that hostname is not registered or has no keyset key in `approov-config.json`: do [steps 1.4 to 1.6](#step-14-register-the-hostname-with-that-key). |
-| Cloudflare rejects an upload with validation error `10021` | A deployed binding, usually the `APPROOV_BACKEND_CONFIG` secret, is missing or invalid. Upload the secret again from a fresh export. |
+| Cloudflare rejects an upload with validation error `10021` | A deployed binding, usually the `APPROOV_BACKEND_CONFIG` secret, is missing or invalid. Export the configuration again and run `npm run deploy`. |
+| Every request returns `503` with `error code: 1105` after a secret was changed, or the log or the deploy output says `part 2 of 3 (env.APPROOV_BACKEND_CONFIG_2) is missing` or `do not match the recorded SHA-256` | The secret parts on Cloudflare come from different uploads, usually because one was changed by hand. Run `npm run deploy` again. It uploads all parts together. See [Large backend exports](#large-backend-exports). |
 | Every token reports `INVALID_SIG` | The uploaded configuration does not hold the key that signed the token. Do [steps 1.5 and 1.6](#step-15-export-the-config-and-check-it) again after any keyset or API change, then generate new example tokens. |
 | `502 Bad Gateway` with the body `Bad Gateway` | The Worker could not reach the upstream and logged `approov: upstream request failed`. Check `API_DOMAIN`, `API_PORT` and that the origin accepts HTTPS. |
 | `508 Loop Detected` | The forwarded request came back to the Worker. `API_PASSTHROUGH` is enabled outside the Worker Route topology, `API_DOMAIN` names the Worker's own Custom Domain or `workers.dev` hostname, or `global_fetch_strictly_public` is on. A client that sends the `Approov-Gateway-Hop` header itself gets it too. See [deployment topologies](docs/deployment-topologies.md). |

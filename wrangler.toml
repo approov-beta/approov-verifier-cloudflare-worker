@@ -26,10 +26,12 @@ API_DOMAIN = "postman-echo.com"
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. APPROOV BACKEND CONFIG (required)
 # ─────────────────────────────────────────────────────────────────────────────
-# Export with `approov secret -getBackendConfig approov-config.json`, then set:
-#   wrangler secret put APPROOV_BACKEND_CONFIG < approov-config.json
-# This single encrypted value supplies defaultPassJWKS, passJWKS, failJWKS,
-# apis, current/pending/previous ARC secrets, and arcFlagMappings.
+# Export with `approov secret -getBackendConfig approov-config.json` and keep
+# the file beside this one. `npm run deploy` uploads it as encrypted secrets:
+# APPROOV_BACKEND_CONFIG, plus numbered parts (APPROOV_BACKEND_CONFIG_1, _2,
+# ...) when the export is larger than Cloudflare's 5 KB limit for one secret.
+# It supplies defaultPassJWKS, passJWKS, failJWKS, apis,
+# current/pending/previous ARC secrets, and arcFlagMappings.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. MODE AND ENFORCEMENT

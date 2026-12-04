@@ -1,6 +1,7 @@
 // Keep the command name; preflight shares the runtime validator.
-import('./preflight.mjs').then(({ validateConfig }) => {
-  validateConfig(process.argv.slice(2))
+import('./preflight.mjs').then(({ inspectConfig, describeUpload }) => {
+  const { upload } = inspectConfig(process.argv.slice(2))
+  if (upload) console.log(describeUpload(upload))
   console.log('Approov configuration is valid')
 }).catch(err => {
   console.error(err.message)

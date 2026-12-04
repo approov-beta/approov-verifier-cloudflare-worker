@@ -5,6 +5,7 @@ import { decodeBase64OrBase64Url } from '../utils/crypto.js'
 import { logDebug, logWarn } from '../utils/logging.js'
 import { parseBoolean, trimOrNull } from '../utils/text.js'
 import { validateWorkerConfig } from './schema.mjs'
+import { isPartsPointer, joinBackendConfigParts } from './backend-config.mjs'
 import { parseProtectedPaths } from './protected-paths.js'
 
 /**
@@ -201,6 +202,8 @@ export const establishContext = (env, { preflight = false } = {}) => {
     } catch (err) {
       errors.push('invalid env.APPROOV_BACKEND_CONFIG: expected valid JSON')
     }
+    // A large export arrives as numbered secret parts behind a small pointer.
+    if (isPartsPointer(backendConfig)) backendConfig = joinBackendConfigParts(env, backendConfig, errors)
   } else if (!preflight) {
     errors.push('missing env.APPROOV_BACKEND_CONFIG')
   }

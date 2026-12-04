@@ -23,7 +23,7 @@ which explains most deployment questions:
 
 | Layer | Set via | Granularity |
 |---|---|---|
-| `APPROOV_BACKEND_CONFIG` (secret) | `wrangler secret put` | **Per incoming hostname** — the `apis` map holds `{kid, isPassKeyPresent, isFailKeyPresent}` for each registered hostname, alongside the shared JWKS and ARC secrets |
+| `APPROOV_BACKEND_CONFIG` (secret) | `npm run deploy`, from `approov-config.json` | **Per incoming hostname**: the `apis` map holds `{kid, isPassKeyPresent, isFailKeyPresent}` for each registered hostname, alongside the shared JWKS and ARC secrets |
 | `[vars]` in `wrangler.toml` | deploy time | **Per deployment** — every behavioural toggle applies to the whole Worker |
 | Zone, DNS, route, and API Shield settings | Cloudflare dashboard or `[[routes]]` | **Per hostname**, configured outside this repository |
 

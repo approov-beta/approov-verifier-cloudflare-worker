@@ -10,6 +10,7 @@ import { configArguments, validateConfig } from '../scripts/preflight.mjs'
 import { makeEnv, makeBackendConfig } from './fixtures.js'
 import './docs-examples.test.mjs'
 import './tooling-cases.mjs'
+import './backend-config-upload-cases.mjs'
 
 const folder = mkdtempSync(join(tmpdir(), 'approov-preflight-'))
 const main = resolve('src/index.js')
